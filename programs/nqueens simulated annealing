@@ -1,0 +1,186 @@
+"""
+=====================================================================
+LAB PROGRAM 6 : Write a program to implement Simulated Annealing Algorithm
+                N-QUEENS PROBLEM
+=====================================================================
+
+HOW TO TAKE INPUT
+-----------------
+The program asks:
+    1) N                 -> number of queens / board size        (e.g. 8)
+    2) Initial temperature T0   -> high = accepts bad moves often  (e.g. 100)
+    3) Cooling rate alpha (0<alpha<1) -> T = T * alpha each step   (e.g. 0.995)
+    4) Max iterations    -> safety limit                          (e.g. 20000)
+Just press Enter to accept the default value shown in [brackets].
+
+STATE REPRESENTATION
+--------------------
+state[row] = column of the queen in that row.
+
+HOW SIMULATED ANNEALING WORKS (for viva)
+----------------------------------------
+- Pick a RANDOM neighbour (move one queen to a random column in its row).
+- delta = new_cost - current_cost
+    * delta < 0  (better)  -> always accept
+    * delta >= 0 (worse)   -> accept with probability e^(-delta / T)
+- Temperature T slowly decreases, so bad moves become rarer. This lets the
+  search ESCAPE local optima (unlike hill climbing).
+
+HOW TO UNDERSTAND OUTPUT
+------------------------
+- COST = number of attacking pairs of queens; 0 means solved.
+- Progress is printed every few hundred iterations.
+- Final board printed with Q (queen) and . (empty).
+- GRAPHS: (1) cost vs iteration (spikes early = bad moves accepted, then it
+  settles down to 0)  (2) temperature vs iteration  (3) final board.
+  To REMOVE THE GRAPH: delete/comment the line  plot_results(...)  in main().
+"""
+
+import math
+import random
+import matplotlib.pyplot as plt
+
+
+# ---------------------------------------------------------------
+# INPUT FUNCTION
+# ---------------------------------------------------------------
+def ask(prompt, default, cast):
+    """Ask the user for a value; use `default` if they just press Enter."""
+    text = input(f"{prompt} [{default}]: ").strip()
+    return cast(text) if text else default
+
+
+# ---------------------------------------------------------------
+# PROBLEM FUNCTIONS
+# ---------------------------------------------------------------
+def random_state(n):
+    """Random starting board: one queen per row at a random column."""
+    return [random.randrange(n) for _ in range(n)]
+
+
+def cost(state):
+    """Number of pairs of queens attacking each other (same column / diagonal)."""
+    n, attacks = len(state), 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            if state[i] == state[j] or abs(state[i] - state[j]) == abs(i - j):
+                attacks += 1
+    return attacks
+
+
+def random_neighbor(state):
+    """Return a copy of state with ONE random queen moved to a different
+    random column in its row."""
+    n = len(state)
+    new = state.copy()
+    row = random.randrange(n)
+    col = random.choice([c for c in range(n) if c != state[row]])
+    new[row] = col
+    return new
+
+
+# ---------------------------------------------------------------
+# SIMULATED ANNEALING
+# ---------------------------------------------------------------
+def simulated_annealing(n, T0, alpha, max_iter, T_min=1e-4):
+    """Run SA. Returns (best_state, best_cost, cost_history, temp_history)."""
+    current = random_state(n)
+    current_cost = cost(current)
+    best, best_cost = current, current_cost
+    T = T0
+    cost_history, temp_history = [current_cost], [T]
+
+    for it in range(1, max_iter + 1):
+        if current_cost == 0 or T < T_min:         # STOP: solved or frozen
+            break
+
+        neighbour = random_neighbor(current)       # 1. pick random neighbour
+        new_cost = cost(neighbour)
+        delta = new_cost - current_cost            # 2. how much worse/better?
+
+        # 3. ACCEPTANCE RULE: always accept better; accept worse with prob e^(-delta/T)
+        if delta < 0 or random.random() < math.exp(-delta / T):
+            current, current_cost = neighbour, new_cost
+            if current_cost < best_cost:           # remember the best ever seen
+                best, best_cost = current, current_cost
+
+        T *= alpha                                 # 4. COOL DOWN
+        cost_history.append(current_cost)
+        temp_history.append(T)
+
+        if it % 500 == 0:                          # progress print
+            print(f"   Iteration {it:6d} | T = {T:10.5f} | cost = {current_cost}")
+
+    return best, best_cost, cost_history, temp_history
+
+
+# ---------------------------------------------------------------
+# DISPLAY FUNCTIONS
+# ---------------------------------------------------------------
+def print_board(state):
+    """Text board: Q = queen, . = empty."""
+    n = len(state)
+    for row in range(n):
+        print("  " + " ".join('Q' if state[row] == col else '.' for col in range(n)))
+
+
+def plot_results(state, cost_history, temp_history):
+    """Graphs: cost vs iteration, temperature vs iteration, final board."""
+    n = len(state)
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(15, 4.5))
+
+    ax1.plot(cost_history)
+    ax1.set_title("Cost vs iteration")
+    ax1.set_xlabel("Iteration")
+    ax1.set_ylabel("Cost (attacking pairs)")
+    ax1.grid(True)
+
+    ax2.plot(temp_history, color='orange')
+    ax2.set_title("Temperature vs iteration")
+    ax2.set_xlabel("Iteration")
+    ax2.set_ylabel("Temperature")
+    ax2.grid(True)
+
+    for r in range(n):                              # draw chessboard squares
+        for c in range(n):
+            ax3.add_patch(plt.Rectangle((c, n - 1 - r), 1, 1,
+                          color='#f0d9b5' if (r + c) % 2 == 0 else '#b58863'))
+    for r, c in enumerate(state):                   # draw queens
+        ax3.text(c + 0.5, n - 1 - r + 0.5, "Q", ha='center', va='center',
+                 fontsize=max(8, 200 // n))
+    ax3.set_xlim(0, n)
+    ax3.set_ylim(0, n)
+    ax3.set_aspect('equal')
+    ax3.axis('off')
+    ax3.set_title(f"Final board (cost = {cost(state)})")
+
+    plt.tight_layout()
+    plt.show()
+
+
+# ---------------------------------------------------------------
+# MAIN
+# ---------------------------------------------------------------
+def main():
+    print("SIMULATED ANNEALING - N QUEENS\n")
+    n = ask("Enter N (number of queens)", 8, int)
+    T0 = ask("Initial temperature", 100.0, float)
+    alpha = ask("Cooling rate alpha (0 < alpha < 1)", 0.995, float)
+    max_iter = ask("Max iterations", 20000, int)
+
+    print("\nRunning Simulated Annealing...")
+    state, c, cost_history, temp_history = simulated_annealing(n, T0, alpha, max_iter)
+
+    print("\n================ RESULT ================")
+    print("Column of queen in each row (0-indexed):", state)
+    print_board(state)
+    print("Final cost:", c)
+    print("Iterations used:", len(cost_history) - 1)
+    print("SOLUTION FOUND!" if c == 0 else
+          "No perfect solution (try higher T0, alpha closer to 1, more iterations).")
+
+    plot_results(state, cost_history, temp_history)  # remove this line to hide graph
+
+
+if __name__ == "__main__":
+    main()

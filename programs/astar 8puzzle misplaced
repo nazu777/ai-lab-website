@@ -1,0 +1,176 @@
+"""
+=====================================================================
+LAB PROGRAM 5a (variant 2) : Implement A* search algorithm
+                 8 PUZZLE using MISPLACED TILES heuristic
+=====================================================================
+
+HOW TO TAKE INPUT
+-----------------
+The program asks for the START state and the GOAL state.
+Enter each state as 3 rows, each row has 3 numbers separated by spaces.
+Use 0 for the blank tile.
+
+Example run:
+    Enter START state (3 rows, use 0 for blank):
+    Row 1: 2 8 3
+    Row 2: 1 6 4
+    Row 3: 7 0 5
+    Enter GOAL state (3 rows, use 0 for blank):
+    Row 1: 1 2 3
+    Row 2: 8 0 4
+    Row 3: 7 6 5
+
+HOW TO UNDERSTAND OUTPUT
+------------------------
+- Each step of the solution path is printed as a 3x3 board.
+- g = cost so far (number of moves made)
+- h = heuristic (number of tiles NOT in their goal position, blank not counted)
+- f = g + h  (A* always expands the node with the smallest f)
+- At the end: number of moves, nodes expanded, nodes generated.
+
+A* THEORY IN ONE LINE
+---------------------
+f(n) = g(n) + h(n); Misplaced-tiles count never overestimates -> admissible
+-> A* gives the OPTIMAL (shortest) solution.
+"""
+
+import heapq          # priority queue (min-heap) for the OPEN list
+import itertools      # counter used to break ties in the heap
+
+
+# ---------------------------------------------------------------
+# INPUT FUNCTIONS
+# ---------------------------------------------------------------
+def read_state(name):
+    """Read a 3x3 puzzle state from the user and return it as a
+    tuple of 9 numbers (row-wise). Re-asks if the input is invalid."""
+    while True:
+        print(f"Enter {name} state (3 rows, use 0 for blank):")
+        values = []
+        for r in range(1, 4):
+            row = input(f"  Row {r}: ").split()
+            values.extend(int(x) for x in row)
+        # validity check: must contain exactly the numbers 0..8
+        if sorted(values) == list(range(9)):
+            return tuple(values)
+        print("Invalid state! Use each number 0-8 exactly once. Try again.\n")
+
+
+# ---------------------------------------------------------------
+# DISPLAY FUNCTIONS
+# ---------------------------------------------------------------
+def print_board(state):
+    """Print a state as a 3x3 grid (blank shown as '_')."""
+    for i in range(0, 9, 3):
+        print("   " + " ".join('_' if t == 0 else str(t) for t in state[i:i + 3]))
+
+
+def display_solution(path, g_h_f):
+    """Print every board of the solution path with its g, h, f values."""
+    print("\n================ SOLUTION PATH ================")
+    for step, (state, (g, h, f)) in enumerate(zip(path, g_h_f)):
+        label = "START" if step == 0 else f"Move {step}"
+        print(f"\n{label}   (g={g}, h={h}, f={f})")
+        print_board(state)
+
+
+# ---------------------------------------------------------------
+# PROBLEM-SPECIFIC FUNCTIONS
+# ---------------------------------------------------------------
+def is_solvable(start, goal):
+    """For a 3x3 puzzle a goal is reachable only if start and goal have
+    the same inversion-count parity (ignoring the blank)."""
+    def inversions(s):
+        tiles = [t for t in s if t != 0]
+        return sum(1 for i in range(len(tiles))
+                   for j in range(i + 1, len(tiles)) if tiles[i] > tiles[j])
+    return inversions(start) % 2 == inversions(goal) % 2
+
+
+def misplaced(state, goal):
+    """HEURISTIC: count of tiles that are NOT in their goal position.
+    The blank (0) is not counted. Each misplaced tile needs >= 1 move,
+    so this never overestimates (admissible)."""
+    return sum(1 for s, g in zip(state, goal) if s != 0 and s != g)
+
+
+def get_neighbors(state):
+    """Generate all states reachable by sliding one tile into the blank
+    (i.e. moving the blank Up / Down / Left / Right)."""
+    neighbors = []
+    b = state.index(0)                             # position of blank
+    r, c = divmod(b, 3)
+    for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+        nr, nc = r + dr, c + dc
+        if 0 <= nr < 3 and 0 <= nc < 3:            # stay inside the board
+            n = nr * 3 + nc
+            new = list(state)
+            new[b], new[n] = new[n], new[b]        # swap blank and tile
+            neighbors.append(tuple(new))
+    return neighbors
+
+
+# ---------------------------------------------------------------
+# A* SEARCH
+# ---------------------------------------------------------------
+def astar(start, goal):
+    """Run A* from start to goal.
+    Returns (path, g_h_f list, expanded, generated) or None if no solution."""
+    counter = itertools.count()                    # tie-breaker for equal f
+    h0 = misplaced(start, goal)
+    open_list = [(h0, next(counter), 0, start)]    # entries: (f, tie, g, state)
+    parent = {start: None}                         # to rebuild the path
+    best_g = {start: 0}                            # cheapest g found per state
+    expanded, generated = 0, 1
+
+    while open_list:
+        f, _, g, state = heapq.heappop(open_list)  # node with the smallest f
+        if g > best_g[state]:                      # outdated entry, skip it
+            continue
+        expanded += 1
+
+        if state == goal:                          # GOAL TEST
+            path, node = [], state
+            while node is not None:                # walk back via parents
+                path.append(node)
+                node = parent[node]
+            path.reverse()
+            g_h_f = [(i, misplaced(s, goal), i + misplaced(s, goal))
+                     for i, s in enumerate(path)]
+            return path, g_h_f, expanded, generated
+
+        for nxt in get_neighbors(state):           # expand the node
+            new_g = g + 1                          # every move costs 1
+            if nxt not in best_g or new_g < best_g[nxt]:
+                best_g[nxt] = new_g
+                parent[nxt] = state
+                new_f = new_g + misplaced(nxt, goal)
+                heapq.heappush(open_list, (new_f, next(counter), new_g, nxt))
+                generated += 1
+    return None
+
+
+# ---------------------------------------------------------------
+# MAIN
+# ---------------------------------------------------------------
+def main():
+    print("A* SEARCH - 8 PUZZLE (MISPLACED TILES)\n")
+    start = read_state("START")
+    goal = read_state("GOAL")
+
+    if not is_solvable(start, goal):
+        print("\nThis puzzle is NOT solvable (parity mismatch).")
+        return
+
+    result = astar(start, goal)
+    path, g_h_f, expanded, generated = result
+    display_solution(path, g_h_f)                  # remove this line to hide path
+    print("\n================ SUMMARY ================")
+    print(f"Heuristic used     : Misplaced tiles")
+    print(f"Solution length    : {len(path) - 1} moves")
+    print(f"Nodes expanded     : {expanded}")
+    print(f"Nodes generated    : {generated}")
+
+
+if __name__ == "__main__":
+    main()

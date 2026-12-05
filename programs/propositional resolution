@@ -1,0 +1,368 @@
+"""
+=====================================================================
+LAB PROGRAM 8 : Create a knowledge base using propositional logic and
+                prove the given query using RESOLUTION
+=====================================================================
+
+HOW TO TAKE INPUT (same as Program 7)
+-------------------------------------
+Step 1: number of sentences in the Knowledge Base (KB)
+Step 2: each KB sentence on its own line
+Step 3: the query
+
+Symbols:  ~ NOT   & AND   | OR   => IMPLIES   <=> IFF   ( ) brackets
+          P, Q, Rain, Wet ... = propositional symbols
+
+Example run:
+    Number of KB sentences: 3
+    KB sentence 1: P => Q
+    KB sentence 2: Q => R
+    KB sentence 3: P
+    Enter query: R
+
+HOW IT IS STORED (same mechanism as Program 7)
+----------------------------------------------
+Sentences are parsed into the same nested-tuple expression trees
+(e.g. "P => Q" -> ('imp', ('var','P'), ('var','Q'))).
+For resolution each tree is then converted to CNF: the KB becomes a LIST of
+clauses, each clause a frozenset of literals ({'~P','Q'} means ~P | Q).
+
+HOW RESOLUTION WORKS (for viva)
+-------------------------------
+Proof by REFUTATION: to prove KB |= Query, add ~Query to the KB and keep
+resolving pairs of clauses (P | X) and (~P | Y) -> (X | Y).
+If the EMPTY clause {} is derived, KB & ~Query is contradictory, so the
+query is PROVED. If no new clause can be generated, it is NOT provable.
+
+HOW TO UNDERSTAND OUTPUT
+------------------------
+- CLAUSES: numbered list of KB in CNF plus the negated query.
+- RESOLUTION STEPS: "[n] new clause <- resolve [a] and [b]".
+- CONCLUSION: only the clauses actually used in the proof, then the result.
+"""
+
+import re
+
+
+# ===============================================================
+# PART 1 : PARSER  (identical in Program 7 and Program 8)
+# Converts a text sentence into an expression tree (nested tuples).
+# Node types: ('var',name) ('not',x) ('and',a,b) ('or',a,b)
+#             ('imp',a,b) ('iff',a,b)
+# Precedence (high->low): ~  &  |  =>  <=>
+# ===============================================================
+def tokenize(text):
+    """Split a sentence into tokens: symbols, operators and brackets."""
+    tokens = re.findall(r'<=>|=>|[()~&|]|[A-Za-z_][A-Za-z0-9_]*', text)
+    if ''.join(tokens) != re.sub(r'\s+', '', text):
+        raise ValueError(f"Invalid characters in sentence: '{text}'")
+    return tokens
+
+
+class Parser:
+    """Recursive-descent parser; one method per precedence level."""
+
+    def __init__(self, tokens):
+        self.tokens, self.pos = tokens, 0
+
+    def peek(self):
+        return self.tokens[self.pos] if self.pos < len(self.tokens) else None
+
+    def eat(self, expected=None):
+        tok = self.peek()
+        if tok is None or (expected and tok != expected):
+            raise ValueError(f"Syntax error: expected '{expected}' but found '{tok}'")
+        self.pos += 1
+        return tok
+
+    def parse_iff(self):                       # lowest precedence: <=>
+        left = self.parse_imp()
+        while self.peek() == '<=>':
+            self.eat()
+            left = ('iff', left, self.parse_imp())
+        return left
+
+    def parse_imp(self):                       # =>  (right associative)
+        left = self.parse_or()
+        if self.peek() == '=>':
+            self.eat()
+            return ('imp', left, self.parse_imp())
+        return left
+
+    def parse_or(self):                        # |
+        left = self.parse_and()
+        while self.peek() == '|':
+            self.eat()
+            left = ('or', left, self.parse_and())
+        return left
+
+    def parse_and(self):                       # &
+        left = self.parse_not()
+        while self.peek() == '&':
+            self.eat()
+            left = ('and', left, self.parse_not())
+        return left
+
+    def parse_not(self):                       # ~  and brackets and symbols
+        tok = self.peek()
+        if tok == '~':
+            self.eat()
+            return ('not', self.parse_not())
+        if tok == '(':
+            self.eat('(')
+            inner = self.parse_iff()
+            self.eat(')')
+            return inner
+        if tok and re.match(r'[A-Za-z_]', tok):
+            self.eat()
+            return ('var', tok)
+        raise ValueError(f"Syntax error near '{tok}'")
+
+
+def parse(text):
+    """Text sentence -> expression tree."""
+    p = Parser(tokenize(text))
+    tree = p.parse_iff()
+    if p.peek() is not None:
+        raise ValueError(f"Unexpected '{p.peek()}' in '{text}'")
+    return tree
+
+
+def get_symbols(tree):
+    """Return the set of propositional symbols used in a tree."""
+    if tree[0] == 'var':
+        return {tree[1]}
+    return set().union(*(get_symbols(child) for child in tree[1:]))
+
+
+# ===============================================================
+# PART 2 : INPUT  (identical in Program 7 and Program 8)
+# ===============================================================
+def read_kb_and_query():
+    """Read KB sentences + query from the user.
+    Returns (kb_text list, kb_trees list, query_text, query_tree)."""
+    n = int(input("Number of KB sentences: "))
+    kb_text, kb_trees = [], []
+    for i in range(1, n + 1):
+        while True:
+            s = input(f"KB sentence {i}: ").strip()
+            try:
+                kb_trees.append(parse(s))
+                kb_text.append(s)
+                break
+            except ValueError as e:
+                print("  ", e, "- try again")
+    while True:
+        q = input("Enter query: ").strip()
+        try:
+            return kb_text, kb_trees, q, parse(q)
+        except ValueError as e:
+            print("  ", e, "- try again")
+
+
+# ===============================================================
+# PART 3 : CONVERSION TO CNF (clauses)
+# A clause is a frozenset of literals, e.g. {'~P','Q'} means (~P | Q).
+# The KB is stored as a LIST of clauses (the empty set {} = contradiction).
+# ===============================================================
+def eliminate_imp_iff(t):
+    """Step 1: remove <=> and =>.   A=>B  becomes  ~A | B
+                                    A<=>B becomes (~A | B) & (~B | A)"""
+    op = t[0]
+    if op == 'var':
+        return t
+    if op == 'not':
+        return ('not', eliminate_imp_iff(t[1]))
+    a, b = eliminate_imp_iff(t[1]), eliminate_imp_iff(t[2])
+    if op == 'imp':
+        return ('or', ('not', a), b)
+    if op == 'iff':
+        return ('and', ('or', ('not', a), b), ('or', ('not', b), a))
+    return (op, a, b)
+
+
+def to_nnf(t, negate=False):
+    """Step 2: push ~ inward (De Morgan, double negation) so that ~ only
+    appears directly in front of symbols (Negation Normal Form)."""
+    op = t[0]
+    if op == 'var':
+        return ('not', t) if negate else t
+    if op == 'not':
+        return to_nnf(t[1], not negate)          # ~~A = A
+    a, b = to_nnf(t[1], negate), to_nnf(t[2], negate)
+    if op == 'and':
+        return ('or', a, b) if negate else ('and', a, b)   # ~(A&B) = ~A | ~B
+    if op == 'or':
+        return ('and', a, b) if negate else ('or', a, b)   # ~(A|B) = ~A & ~B
+
+
+def nnf_to_clauses(t):
+    """Step 3: distribute | over & and return a LIST of clauses (CNF)."""
+    op = t[0]
+    if op == 'var':
+        return [frozenset([t[1]])]
+    if op == 'not':
+        return [frozenset(['~' + t[1][1]])]
+    left, right = nnf_to_clauses(t[1]), nnf_to_clauses(t[2])
+    if op == 'and':
+        return left + right                       # AND of clause lists
+    return [a | b for a in left for b in right]   # OR distributes over AND
+
+
+def is_tautology(clause):
+    """A clause containing both P and ~P is always true -> useless, ignore."""
+    return any(negate_lit(l) in clause for l in clause)
+
+
+def tree_to_clauses(tree):
+    """Full conversion: expression tree -> list of (non-tautological) clauses."""
+    cnf = nnf_to_clauses(to_nnf(eliminate_imp_iff(tree)))
+    return [c for c in cnf if not is_tautology(c)]
+
+
+def negate_lit(lit):
+    """P -> ~P   and   ~P -> P"""
+    return lit[1:] if lit.startswith('~') else '~' + lit
+
+
+def clause_str(clause):
+    """Readable clause, e.g. {~P, Q} shown as '~P | Q'; empty clause = {}."""
+    return " | ".join(sorted(clause, key=lambda l: l.lstrip('~'))) if clause else "{} (EMPTY CLAUSE)"
+
+
+# ===============================================================
+# PART 4 : RESOLUTION
+# ===============================================================
+def resolve_pair(c1, c2):
+    """Resolve two clauses: for every literal L in c1 whose negation is in c2,
+    produce (c1 - L) U (c2 - ~L). Returns list of resolvents."""
+    resolvents = []
+    for lit in c1:
+        if negate_lit(lit) in c2:
+            new = (c1 - {lit}) | (c2 - {negate_lit(lit)})
+            if not is_tautology(new):
+                resolvents.append(new)
+    return resolvents
+
+
+def run_resolution(clauses, parents, seen, log, max_clauses=3000):
+    """Repeatedly resolve all pairs until the empty clause appears (PROVED)
+    or nothing new can be generated (NOT PROVED)."""
+    while True:
+        added = False
+        n = len(clauses)
+        for i in range(n):
+            for j in range(i):
+                for r in resolve_pair(clauses[i], clauses[j]):
+                    if r in seen:
+                        continue
+                    seen.add(r)
+                    clauses.append(r)
+                    parents.append((j, i))
+                    log.append((len(clauses), j + 1, i + 1, r))
+                    added = True
+                    if not r:                      # EMPTY CLAUSE derived
+                        return True
+                    if len(clauses) > max_clauses:
+                        return False
+        if not added:                              # saturation: nothing new
+            return False
+
+
+def negate_query_clauses(query_tree):
+    """Build clauses of ~Query by converting the tree ('not', query)."""
+    return tree_to_clauses(('not', query_tree))
+
+
+def proof_trace(clauses, parents):
+    """Backtrack from the empty clause and return the numbers (1-indexed) of
+    only those clauses that were actually used in the proof."""
+    used, stack = set(), [len(clauses) - 1]
+    while stack:
+        k = stack.pop()
+        if k in used:
+            continue
+        used.add(k)
+        if parents[k]:
+            stack.extend(parents[k])
+    return sorted(u + 1 for u in used)
+
+
+# ===============================================================
+# PART 5 : DISPLAY FUNCTIONS
+# ===============================================================
+def display_kb(kb_text, query_text):
+    """Print the KB sentences and the query."""
+    print("\n================ KNOWLEDGE BASE ================")
+    for i, s in enumerate(kb_text, 1):
+        print(f"  {i}. {s}")
+    print(f"Query : {query_text}")
+
+
+def display_clause_list(clauses, origins):
+    """Print the numbered clause list (KB in CNF + negated query)."""
+    print("\n================ CLAUSES (CNF) ================")
+    for i, (c, o) in enumerate(zip(clauses, origins), 1):
+        print(f"  [{i}] {clause_str(c):25s} <- {o}")
+
+
+def display_resolution_steps(log):
+    """Print every resolution step: new clause and the two parents."""
+    print("\n================ RESOLUTION STEPS ================")
+    if not log:
+        print("  (no new clauses could be generated)")
+    for num, a, b, r in log:
+        print(f"  [{num}] {clause_str(r):25s} <- resolve [{a}] and [{b}]")
+
+
+def display_proof(proved, clauses, parents):
+    """Print final answer and the minimal proof path."""
+    print("\n================ CONCLUSION ================")
+    if proved:
+        used = proof_trace(clauses, parents)
+        print("Clauses used in the proof:", used)
+        for k in used:
+            if parents[k - 1]:
+                a, b = parents[k - 1]
+                print(f"  [{k}] {clause_str(clauses[k - 1]):25s} <- [{a + 1}] and [{b + 1}]")
+        print("\nEmpty clause derived: KB AND ~Query is a contradiction.")
+        print("RESULT: Query is PROVED (KB entails the query)")
+    else:
+        print("No more resolvents can be generated and the empty clause was NOT derived.")
+        print("RESULT: Query CANNOT be proved from the KB")
+
+
+# ===============================================================
+# MAIN
+# ===============================================================
+def main():
+    print("PROPOSITIONAL LOGIC - PROVE QUERY USING RESOLUTION\n")
+    kb_text, kb_trees, query_text, query_tree = read_kb_and_query()
+
+    # 1) convert every KB sentence to CNF clauses
+    clauses, origins = [], []
+    for text, tree in zip(kb_text, kb_trees):
+        for c in tree_to_clauses(tree):
+            if c not in clauses:
+                clauses.append(c)
+                origins.append(f"KB: {text}")
+    # 2) add clauses of the NEGATED query
+    for c in negate_query_clauses(query_tree):
+        if c not in clauses:
+            clauses.append(c)
+            origins.append(f"negated query: ~({query_text})")
+
+    display_kb(kb_text, query_text)
+    display_clause_list(clauses, origins)             # remove to hide clause list
+
+    # 3) run resolution
+    parents = [None] * len(clauses)
+    log = []
+    proved = run_resolution(clauses, parents, set(clauses), log)
+
+    display_resolution_steps(log)                     # remove to hide all steps
+    display_proof(proved, clauses, parents)
+
+
+if __name__ == "__main__":
+    main()
