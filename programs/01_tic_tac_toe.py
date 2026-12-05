@@ -1,6 +1,6 @@
 
 # ============================================================
-# LAB PROGRAM 1: IMPLEMENT TIC-TAC-TOE GAME
+# LAB PROGRAM 1: IMPLEMENT TIC TAC TOE GAME
 # Supports:
 # 1. Player vs Player
 # 2. Player vs Robot (using Minimax Algorithm)
