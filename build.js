@@ -29,7 +29,7 @@ function build() {
   const tocItems = files
     .map((file, index) => {
       const id = `program-${index + 1}`;
-      return `    <li><a href="#${id}">${escapeHtml(file)}</a></li>`;
+      return `    <li><a href="#${id}">${escapeHtml(file)}</a> <button type="button" onclick="copyProgram('${id}-code', this)">Copy</button></li>`;
     })
     .join('\n');
 
@@ -39,7 +39,8 @@ function build() {
       const content = fs.readFileSync(path.join(programsDir, file), 'utf8');
       return `  <hr>
   <h2 id="${id}">${index + 1}. ${escapeHtml(file)}</h2>
-  <pre>${escapeHtml(content)}</pre>
+  <p><button type="button" onclick="copyProgram('${id}-code', this)">Copy</button></p>
+  <pre id="${id}-code">${escapeHtml(content)}</pre>
   <p><a href="#top">[Back to top]</a></p>`;
     })
     .join('\n\n');
@@ -64,6 +65,16 @@ ${programSections}
 
   <hr>
   <p><small>Generated automatically from <code>programs/</code>.</small></p>
+  <script>
+    function copyProgram(codeId, btn) {
+      var text = document.getElementById(codeId).textContent;
+      navigator.clipboard.writeText(text).then(function () {
+        var orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(function () { btn.textContent = orig; }, 1500);
+      });
+    }
+  </script>
 </body>
 </html>
 `;

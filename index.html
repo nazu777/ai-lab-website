@@ -11,12 +11,13 @@
 
   <h2>Table of Contents (1)</h2>
   <ol>
-    <li><a href="#program-1">01_sample_program.py</a></li>
+    <li><a href="#program-1">01_sample_program.py</a> <button type="button" onclick="copyProgram('program-1-code', this)">Copy</button></li>
   </ol>
 
   <hr>
   <h2 id="program-1">1. 01_sample_program.py</h2>
-  <pre># Sample AI Lab Program
+  <p><button type="button" onclick="copyProgram('program-1-code', this)">Copy</button></p>
+  <pre id="program-1-code"># Sample AI Lab Program
 # Add your lab program files to the programs/ folder.
 # They will be appended automatically in alphabetical order.
 
@@ -30,5 +31,15 @@ if __name__ == &quot;__main__&quot;:
 
   <hr>
   <p><small>Generated automatically from <code>programs/</code>.</small></p>
+  <script>
+    function copyProgram(codeId, btn) {
+      var text = document.getElementById(codeId).textContent;
+      navigator.clipboard.writeText(text).then(function () {
+        var orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(function () { btn.textContent = orig; }, 1500);
+      });
+    }
+  </script>
 </body>
 </html>
