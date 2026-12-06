@@ -1,122 +1,95 @@
 
-import random
-
-# Count the number of pairs of queens attacking each other
-def count_conflicts(board):
-    n = len(board)
+# Count the number of attacking queen pairs
+def heuristic(state):
+    n = len(state)
     conflicts = 0
 
-    for col1 in range(n):
-        for col2 in range(col1 + 1, n):
+    for i in range(n):
+        for j in range(i + 1, n):
 
-            # Same row
-            if board[col1] == board[col2]:
-                conflicts += 1
-
-            # Same diagonal
-            elif abs(board[col1] - board[col2]) == abs(col1 - col2):
+            # Check diagonal attack
+            if abs(state[i] - state[j]) == abs(i - j):
                 conflicts += 1
 
     return conflicts
 
 
-# Find the neighbour with the minimum number of conflicts
-def best_neighbour(board):
-    n = len(board)
-    current_h = count_conflicts(board)
+# Generate all neighbours by swapping pairs
+def generate_neighbours(state):
+    n = len(state)
+    neighbours = []
 
-    best_h = current_h
-    best_states = []
+    for i in range(n):
+        for j in range(i + 1, n):
 
-    # Try moving each queen to every other row in its column
-    for col in range(n):
-        for row in range(n):
+            # Create a copy of the current state
+            new_state = state.copy()
 
-            if row == board[col]:
-                continue
+            # Swap positions of two queens
+            new_state[i], new_state[j] = new_state[j], new_state[i]
 
-            neighbour = board.copy()
-            neighbour[col] = row
+            neighbours.append((i, j, new_state))
 
-            h = count_conflicts(neighbour)
-
-            if h < best_h:
-                best_h = h
-                best_states = [neighbour]
-
-            elif h == best_h and h < current_h:
-                best_states.append(neighbour)
-
-    # No neighbour improves the current state
-    if best_h >= current_h:
-        return None
-
-    # Randomly choose among equally good neighbours
-    return random.choice(best_states)
+    return neighbours
 
 
-# Perform Hill Climbing from a given initial state
-def hill_climbing(initial_board):
-    current = initial_board
+# Perform Hill Climbing
+def hill_climbing(initial):
+
+    current = initial.copy()
+    step = 0
 
     while True:
-        neighbour = best_neighbour(current)
 
-        # Stop if no better neighbour exists
-        if neighbour is None:
-            return current
-
-        current = neighbour
+        print("\nCurrent State S" + str(step) + ":", current)
+        print("Current Heuristic:", heuristic(current))
 
         # Goal test
-        if count_conflicts(current) == 0:
+        if heuristic(current) == 0:
+            print("\nSolution Found!")
             return current
 
+        # Generate all neighbouring states
+        neighbours = generate_neighbours(current)
 
-# Solve N-Queens using random restarts
-def solve_n_queens(n, max_restarts=1000):
+        print("\nSwap\t\tResult\t\t h(n)")
 
-    if n == 2 or n == 3:
-        return None
+        best_state = None
+        best_h = heuristic(current)
 
-    for restart in range(max_restarts):
+        # Evaluate every neighbour
+        for i, j, neighbour in neighbours:
 
-        # Randomly place one queen in each column
-        initial = [random.randrange(n) for _ in range(n)]
+            h = heuristic(neighbour)
 
-        solution = hill_climbing(initial)
+            print(f"x{i}, x{j}\t\t{neighbour}\t {h}")
 
-        if count_conflicts(solution) == 0:
-            print("Solution found!")
-            print("Restarts:", restart)
-            return solution
+            # Select the neighbour with minimum heuristic
+            if h < best_h:
+                best_h = h
+                best_state = neighbour
 
-    print("No solution found within restart limit.")
-    return None
+        # Stop if no improvement is possible
+        if best_state is None:
+            print("\nLocal Optimum Reached!")
+            return current
 
-
-# Display the chessboard
-def print_board(board):
-    if board is None:
-        return
-
-    n = len(board)
-
-    for row in range(n):
-        for col in range(n):
-            if board[col] == row:
-                print("Q", end=" ")
-            else:
-                print(".", end=" ")
-        print()
+        # Move to the best neighbour
+        current = best_state
+        step += 1
 
 
 # Main program
 n = int(input("Enter N: "))
 
-solution = solve_n_queens(n)
+initial = list(map(int, input("Enter initial state: ").split()))
 
-if solution is not None:
-    print("Queen positions:", solution)
-    print("Conflicts:", count_conflicts(solution))
-    print_board(solution)
+# Validate input
+if len(initial) != n or sorted(initial) != list(range(n)):
+    print("Invalid input! Enter a permutation of 0 to N-1.")
+
+else:
+    solution = hill_climbing(initial)
+
+    print("\nFinal State:", solution)
+    print("Final Heuristic:", heuristic(solution))
