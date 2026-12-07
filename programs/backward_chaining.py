@@ -1,6 +1,74 @@
 # ==========================================================
-# PROGRAM: BACKWARD REASONING IN FIRST ORDER LOGIC
-# WITH PPT-STYLE PROOF TREE (boxes + substitutions)
+# BACKWARD REASONING IN FIRST ORDER LOGIC (PPT-STYLE PROOF TREE)
+# ----------------------------------------------------------
+# HOW TO USE (read this first)
+# ----------------------------------------------------------
+# 1. Install the drawing library once:   pip install matplotlib
+# 2. Run:                                python backward_chaining.py
+# 3. The program asks for 3 things, in this order:
+#       FACTS  ->  RULES  ->  QUERY
+#
+# NAMING RULES
+#   * Constants  start with a CAPITAL letter : Robert, T1, A, America
+#   * Variables  start with a small letter   : x, y, p, q, r
+#   * Predicates look like  Name(arg1,arg2)   e.g. Owns(A,T1)
+#
+# HOW TO TYPE EACH INPUT
+#   FACTS : type the count, then one fact per line (constants only)
+#   RULES : type the count, then one rule per line in the form
+#               Premise1 & Premise2 -> Conclusion
+#           ( & means AND,  -> means THEN,  one premise = no & )
+#   QUERY : the single fact you want proved
+#
+# SAMPLE INPUT  (type exactly these lines, one per line)
+#   4
+#   American(Robert)
+#   Missile(T1)
+#   Owns(A,T1)
+#   Enemy(A,America)
+#   4
+#   Missile(x) -> Weapons(x)
+#   Missile(x) & Owns(A,x) -> Sells(Robert,x,A)
+#   Enemy(x,America) -> Hostile(x)
+#   American(p) & Weapons(q) & Sells(p,q,r) & Hostile(r) -> Criminal(p)
+#   Criminal(Robert)
+#
+# SAMPLE OUTPUT (text part, what you see in the terminal)
+#   Initial Facts: ['American(Robert)', 'Missile(T1)', 'Owns(A,T1)', 'Enemy(A,America)']
+#
+#   Applying Backward Chaining...
+#
+#   ========== QUERY RESULT ==========
+#   QUERY PROVED: Criminal(Robert)
+#
+#   ========== BACKWARD CHAINING PROOF TREE ==========
+#   └── Criminal(Robert)
+#       [RULE: American(Robert) & Weapons(T1) & Sells(Robert, T1, A) & Hostile(A) -> Criminal(Robert)]
+#       [SUBSTITUTION: { p/Robert, q/T1, r/A }]
+#       ├── American(Robert)
+#       │   [KNOWN FACT]
+#       ├── Weapons(T1)
+#       │   [RULE: Missile(T1) -> Weapons(T1)]
+#       │   [SUBSTITUTION: { x/T1 }]
+#       │   └── Missile(T1)
+#       │       [KNOWN FACT]
+#       ├── Sells(Robert, T1, A)
+#       │   [RULE: Missile(T1) & Owns(A, T1) -> Sells(Robert, T1, A)]
+#       │   [SUBSTITUTION: { x/T1 }]
+#       │   ├── Missile(T1)
+#       │   │   [KNOWN FACT]
+#       │   └── Owns(A, T1)
+#       │       [KNOWN FACT]
+#       └── Hostile(A)
+#           [RULE: Enemy(A, America) -> Hostile(A)]
+#           [SUBSTITUTION: { x/A }]
+#           └── Enemy(A, America)
+#               [KNOWN FACT]
+#   Proof tree image saved as proof_tree.png
+#
+# PICTURE: a window opens and proof_tree.png is saved. Boxes = goals, an arc
+# across lines = ALL those sub-goals must be proved, { } = no substitution,
+# { q/T1 } = q replaced by T1; bottom boxes are the known facts.
 # ==========================================================
 
 import re
@@ -355,24 +423,67 @@ def draw_tree(proof, filename="proof_tree.png"):
 # ----------------------------------------------------------
 def main():
 
+    # ======================================================
+    # HOW TO RUN
+    #   python backward_chaining.py
+    # The program asks 3 things, in this order:
+    #   1) FACTS   2) RULES   3) QUERY
+    # ======================================================
+    # NAMING RULES (very important)
+    #   * Constants  -> start with a CAPITAL letter : Robert, T1, A, America
+    #   * Variables  -> start with a small letter   : x, y, p, q, r
+    #   * Predicates are written like  Name(arg1, arg2)
+    #   * No spaces are needed inside brackets, e.g. Owns(A,T1)
+    # ======================================================
+
     print("\nBACKWARD REASONING IN FIRST ORDER LOGIC")
     print("---------------------------------------")
 
+    # ---------------- INPUT 1: FACTS ----------------
+    # First type HOW MANY facts you have, press Enter,
+    # then type each fact on its own line.
+    #
+    #   Enter number of facts: 4
+    #   Enter fact: American(Robert)
+    #   Enter fact: Missile(T1)
+    #   Enter fact: Owns(A,T1)
+    #   Enter fact: Enemy(A,America)
+    #
+    # Facts contain ONLY constants (capital letters), no variables.
     facts = []
+
     n = int(input("\nEnter number of facts: "))
+
     for i in range(n):
         fact = input("Enter fact: ").strip()
-        parse(fact)
+        parse(fact)                  # stops with an error if format is wrong
         facts.append(fact)
 
+    # ---------------- INPUT 2: RULES ----------------
+    # First type HOW MANY rules, then each rule on its own line.
+    # Format:   Premise1 & Premise2 -> Conclusion
+    #   * use  &   between premises (means AND)
+    #   * use  ->  before the conclusion (means "then")
+    #   * a rule with one premise has no &
+    #   * use small letters for variables so they can match any constant
+    #
+    #   Enter number of rules: 4
+    #   Missile(x) -> Weapons(x)
+    #   Missile(x) & Owns(A,x) -> Sells(Robert,x,A)
+    #   Enemy(x,America) -> Hostile(x)
+    #   American(p) & Weapons(q) & Sells(p,q,r) & Hostile(r) -> Criminal(p)
     rules = []
+
     r = int(input("\nEnter number of rules: "))
+
     for i in range(r):
         rule = input("Enter rule (A(x) & B(x) -> C(x)): ").strip()
+
         if rule.count("->") != 1:
             raise ValueError("Invalid rule format")
 
         left, right = rule.split("->")
+
         conditions = [x.strip() for x in left.split("&")]
         conclusion = right.strip()
 
@@ -382,23 +493,46 @@ def main():
 
         rules.append((conditions, conclusion))
 
+    # ---------------- INPUT 3: QUERY ----------------
+    # The single fact you want the program to prove.
+    #   Enter query: Criminal(Robert)
     query = input("\nEnter query: ").strip()
+
     parse(query)
 
+    # ---------------- RUN BACKWARD CHAINING ----------------
     print("\nInitial Facts:", facts)
+
     print("\nApplying Backward Chaining...")
 
     result = prove_goal(query, facts, rules)
 
+    # OUTPUT 1: QUERY RESULT
+    #   QUERY PROVED     -> the query can be proved, tree shown below
+    #   QUERY NOT PROVED -> not provable from the given facts and rules
     print("\n========== QUERY RESULT ==========")
 
     if result is not None:
         final_subs, proof = result
         print("QUERY PROVED:", query)
 
+        # OUTPUT 2: TEXT PROOF TREE
+        #   Top line = the query. Lines indented under a goal are the
+        #   sub-goals needed to prove it.
+        #   [KNOWN FACT]    -> goal is directly in your fact list
+        #   [RULE: ...]     -> rule used, with values filled in
+        #   [SUBSTITUTION]  -> variable values used, e.g. { p/Robert }
         print("\n========== BACKWARD CHAINING PROOF TREE ==========")
-        display_tree(proof)          # text version
-        draw_tree(proof)             # PPT-style picture
+        display_tree(proof)
+
+        # OUTPUT 3: PICTURE OF THE TREE (opens in a window + saved as
+        #   proof_tree.png in the same folder)
+        #   Box          : a goal / sub-goal (query on top)
+        #   Arc across   : ALL the sub-goals joined by it must be proved (AND)
+        #   { }          : empty substitution (nothing was replaced)
+        #   { q/T1 }     : variable q was replaced by constant T1
+        #   Bottom boxes : known facts (the leaves of the tree)
+        draw_tree(proof)
     else:
         print("QUERY NOT PROVED:", query)
 
