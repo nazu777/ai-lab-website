@@ -9,6 +9,7 @@ import re
 
 # ----------------------------------------------------------
 # 1. PARSE PREDICATES
+# Separates predicate name and its arguments.
 # ----------------------------------------------------------
 
 def parse(s):
@@ -30,6 +31,7 @@ def parse(s):
 # ----------------------------------------------------------
 # 2. CHECK VARIABLES
 # Lowercase identifiers represent variables.
+# Example: x, y, z
 # ----------------------------------------------------------
 
 def is_variable(x):
@@ -38,6 +40,7 @@ def is_variable(x):
 
 # ----------------------------------------------------------
 # 3. APPLY SUBSTITUTIONS
+# Replaces variables using the substitution dictionary.
 # ----------------------------------------------------------
 
 def apply(x, subs):
@@ -50,6 +53,7 @@ def apply(x, subs):
 
 # ----------------------------------------------------------
 # 4. UNIFICATION
+# Matches two predicates and finds variable substitutions.
 # ----------------------------------------------------------
 
 def unify(a, b, subs=None):
@@ -85,6 +89,7 @@ def unify(a, b, subs=None):
 
 # ----------------------------------------------------------
 # 5. SUBSTITUTE
+# Replaces variables in a predicate using substitutions.
 # ----------------------------------------------------------
 
 def substitute(s, subs):
@@ -163,6 +168,7 @@ def forward_chain(facts, rules):
 
                     facts.append(new_fact)
 
+                    # Remember which facts produced this conclusion
                     derivations[new_fact] = matched_facts
 
                     print("Derived:", new_fact)
@@ -174,7 +180,7 @@ def forward_chain(facts, rules):
 
 # ----------------------------------------------------------
 # 8. PRINT BOXES
-# Displays multiple facts horizontally.
+# Displays facts horizontally inside boxes.
 # ----------------------------------------------------------
 
 def print_boxes(items, width=26, gap=3):
@@ -242,7 +248,7 @@ def display_graph(initial_facts, final_facts, derivations, query):
 
     print_boxes(middle_facts, width=30, gap=3)
 
-    # Show incoming connections to intermediate facts
+    # Connections to intermediate facts
     print("\n\n                    CONNECTIONS TO LEVEL 1")
     print("-" * 110)
 
@@ -261,13 +267,13 @@ def display_graph(initial_facts, final_facts, derivations, query):
 
     print_boxes([query], width=36, gap=2)
 
-    # Show all facts supporting final conclusion
+    # Connections to final conclusion
     print("\n\n                    CONNECTIONS TO FINAL CONCLUSION")
     print("-" * 110)
 
     display_connections(query, derivations)
 
-    # Final proof tree
+    # Complete proof tree
     print("\n\n                    COMPLETE PROOF TREE")
     print("-" * 110)
 
@@ -304,6 +310,7 @@ def display_graph(initial_facts, final_facts, derivations, query):
 
 # ----------------------------------------------------------
 # 11. MAIN PROGRAM
+# Takes facts, rules and query from the user.
 # ----------------------------------------------------------
 
 def main():
@@ -311,24 +318,46 @@ def main():
     print("\nFORWARD REASONING IN FIRST ORDER LOGIC")
     print("--------------------------------------")
 
-    # Input facts
+    # ---------------- INPUT 1: FACTS ----------------
     facts = []
+
+    # Enter number of initially known facts.
+    # Example: 4
 
     n = int(input("\nEnter number of facts: "))
 
     for i in range(n):
+
+        # Enter each fact in Predicate(Constant) format.
+        # Example: American(Robert)
+        # Example: Missile(T1)
+        # Use uppercase names for constants.
 
         fact = input("Enter fact: ").strip()
 
         parse(fact)
         facts.append(fact)
 
-    # Input rules
+    # ---------------- INPUT 2: RULES ----------------
     rules = []
+
+    # Enter number of inference rules.
+    # Example: 4
 
     r = int(input("\nEnter number of rules: "))
 
     for i in range(r):
+
+        # Enter rules using:
+        # Premise1 & Premise2 -> Conclusion
+        #
+        # Example:
+        # Missile(x) -> Weapons(x)
+        #
+        # Example:
+        # Missile(x) & Owns(A,x) -> Sells(Robert,x,A)
+        #
+        # Use lowercase letters for variables.
 
         rule = input(
             "Enter rule (A(x) & B(x) -> C(x)): "
@@ -339,12 +368,14 @@ def main():
 
         left, right = rule.split("->")
 
+        # Split multiple premises using &
         conditions = [
             x.strip() for x in left.split("&")
         ]
 
         conclusion = right.strip()
 
+        # Validate all predicates
         for condition in conditions:
             parse(condition)
 
@@ -352,10 +383,16 @@ def main():
 
         rules.append((conditions, conclusion))
 
-    # Input query
+    # ---------------- INPUT 3: QUERY ----------------
+
+    # Enter the fact you want to prove.
+    # Example: Criminal(Robert)
+
     query = input("\nEnter query: ").strip()
 
     parse(query)
+
+    # ---------------- EXECUTE FORWARD CHAINING ----------------
 
     print("\nInitial Facts:", facts)
 
@@ -365,13 +402,19 @@ def main():
         facts, rules
     )
 
-    # Display final knowledge base
+    # ---------------- OUTPUT 1: FINAL KB ----------------
+
+    # Displays all original and newly derived facts.
+
     print("\n========== FINAL KNOWLEDGE BASE ==========")
 
     for fact in final_facts:
         print(fact)
 
-    # Check whether query is proved
+    # ---------------- OUTPUT 2: QUERY RESULT ----------------
+
+    # Checks whether the query can be matched with a known fact.
+
     proved_fact = None
 
     for fact in final_facts:
@@ -385,6 +428,8 @@ def main():
     if proved_fact is not None:
 
         print("QUERY PROVED:", query)
+
+        # Displays the PPT-style inference graph and proof tree.
 
         display_graph(
             initial_facts,
@@ -404,3 +449,34 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ==========================================================
+# SAMPLE INPUT TO PRACTISE
+# ==========================================================
+#
+# Number of facts: 4
+#
+# American(Robert)
+# Missile(T1)
+# Owns(A,T1)
+# Enemy(A,America)
+#
+# Number of rules: 4
+#
+# Missile(x) -> Weapons(x)
+# Missile(x) & Owns(A,x) -> Sells(Robert,x,A)
+# Enemy(x,America) -> Hostile(x)
+# American(p) & Weapons(q) & Sells(p,q,r) & Hostile(r) -> Criminal(p)
+#
+# Query: Criminal(Robert)
+#
+# EXPECTED DERIVED FACTS:
+# Weapons(T1)
+# Sells(Robert, T1, A)
+# Hostile(A)
+# Criminal(Robert)
+#
+# EXPECTED FINAL RESULT:
+# QUERY PROVED: Criminal(Robert)
+# ==========================================================
