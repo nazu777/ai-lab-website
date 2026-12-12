@@ -8,7 +8,8 @@ import math
 # 3. Enter x values separated by spaces.
 #    Example: 1 2 3 4
 # 4. Enter MAX to maximize fitness or MIN to minimize fitness.
-# 5. The algorithm searches for coefficients a, b and c
+# 5. Enter the number of generations.
+# 6. The algorithm searches for coefficients a, b and c
 #    in the expression: y = a*x**2 + b*x + c.
 
 expr = input("Enter target expression: ")
@@ -16,6 +17,8 @@ mode = input("Enter MIN or MAX: ").upper()
 
 x_values = list(map(float, input(
     "Enter x values separated by spaces: ").split()))
+
+generations = int(input("Enter number of generations: "))
 
 y_values = [
     eval(expr, {"__builtins__": {}},
@@ -43,7 +46,6 @@ population = [
     for _ in range(10)
 ]
 
-generations = 50
 mutation_rate = 0.2
 
 for g in range(generations):
